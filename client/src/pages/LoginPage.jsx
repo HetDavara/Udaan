@@ -19,8 +19,8 @@ export default function LoginPage() {
   const [error, setError] = useState('');
   const [needsVerification, setNeedsVerification] = useState(false);
   const [verifyMessage, setVerifyMessage] = useState('');
-  const [devVerifyToken, setDevVerifyToken] = useState('');
   const [loading, setLoading] = useState(false);
+  const [resending, setResending] = useState(false);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -29,7 +29,7 @@ export default function LoginPage() {
     setVerifyMessage('');
     setLoading(true);
     try {
-      const data = await login(email, password);
+      const data = await login(email.trim(), password);
       const role = data.user.role;
       if (role === 'admin') navigate('/admin');
       else if (role === 'event_manager') navigate('/manager');
@@ -46,14 +46,15 @@ export default function LoginPage() {
   };
 
   const handleResend = async () => {
+    setResending(true);
+    setVerifyMessage('');
     try {
-      const res = await api.post('/auth/resend-verification', { email });
+      const res = await api.post('/auth/resend-verification', { email: email.trim() });
       setVerifyMessage(res.data.message);
-      if (res.data.devVerificationToken) {
-        setDevVerifyToken(res.data.devVerificationToken);
-      }
     } catch (err) {
-      setError(err.response?.data?.message || 'Failed to resend verification');
+      setError(err.response?.data?.message || 'Failed to resend verification email');
+    } finally {
+      setResending(false);
     }
   };
 
@@ -75,25 +76,18 @@ export default function LoginPage() {
               <button
                 type="button"
                 onClick={handleResend}
-                className="text-xs font-bold underline text-rose-800 hover:text-rose-900"
+                disabled={resending}
+                className="text-xs font-bold underline text-rose-800 hover:text-rose-900 disabled:opacity-60"
               >
-                Resend Verification Email
+                {resending ? 'Sending verification email...' : 'Resend Verification Email'}
               </button>
             )}
           </div>
         )}
 
         {verifyMessage && (
-          <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-sm space-y-1">
+          <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-sm">
             <p>{verifyMessage}</p>
-            {devVerifyToken && (
-              <Link
-                to={`/verify-email?token=${devVerifyToken}`}
-                className="inline-block text-xs font-bold underline text-emerald-900"
-              >
-                Click here to verify email now →
-              </Link>
-            )}
           </div>
         )}
 

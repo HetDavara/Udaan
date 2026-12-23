@@ -85,6 +85,21 @@ export default function AdminDashboardPage() {
 
   const stats = overview?.stats || {};
 
+  const volunteerAssignments = events.flatMap((ev) =>
+    (ev.volunteers || []).map((v, idx) => ({
+      id: `${ev._id}-${v.user?._id || idx}`,
+      volunteerName: v.user?.name || 'Unknown Volunteer',
+      volunteerEmail: v.user?.email || '',
+      volunteerPhone: v.user?.phone || '—',
+      responsibility: v.responsibility || 'General Event Support',
+      eventTitle: ev.title,
+      eventCategory: ev.category,
+      eventVenue: ev.venue,
+      eventStatus: ev.status,
+      managerName: ev.manager?.name || '—',
+    }))
+  );
+
   return (
     <div className="space-y-6">
       <Toast message={toast} />
@@ -142,6 +157,7 @@ export default function AdminDashboardPage() {
           { id: 'users', label: `Users & Roles (${users.length})` },
           { id: 'events', label: `All Events (${events.length})` },
           { id: 'participants', label: `Participants (${participants.length})` },
+          { id: 'volunteers', label: `Volunteer Desk (${volunteerAssignments.length})` },
         ].map((t) => (
           <button
             key={t.id}
@@ -272,6 +288,7 @@ export default function AdminDashboardPage() {
                 <th className="px-4 py-3">Event</th>
                 <th className="px-4 py-3">Category</th>
                 <th className="px-4 py-3">Manager</th>
+                <th className="px-4 py-3">Volunteers</th>
                 <th className="px-4 py-3">Registrations</th>
                 <th className="px-4 py-3">Status</th>
                 <th className="px-4 py-3 text-right">Actions</th>
@@ -283,6 +300,9 @@ export default function AdminDashboardPage() {
                   <td className="px-4 py-3 font-semibold text-slate-900">{ev.title}</td>
                   <td className="px-4 py-3 text-xs">{ev.category}</td>
                   <td className="px-4 py-3 text-xs text-slate-600">{ev.manager?.name || '—'}</td>
+                  <td className="px-4 py-3 text-xs text-slate-600">
+                    {(ev.volunteers || []).length} assigned
+                  </td>
                   <td className="px-4 py-3 text-xs">
                     {ev.registeredCount || 0} / {ev.maxParticipants}
                   </td>
@@ -351,6 +371,53 @@ export default function AdminDashboardPage() {
               ))}
             </tbody>
           </table>
+        </div>
+      )}
+
+      {tab === 'volunteers' && (
+        <div className="bg-white rounded-2xl border border-slate-200 overflow-x-auto">
+          {volunteerAssignments.length === 0 ? (
+            <div className="p-10 text-center text-sm text-slate-500">
+              No volunteers have been assigned to any events yet.
+            </div>
+          ) : (
+            <table className="w-full text-left text-sm">
+              <thead className="bg-slate-50 text-xs uppercase text-slate-500">
+                <tr>
+                  <th className="px-4 py-3">Volunteer</th>
+                  <th className="px-4 py-3">Phone</th>
+                  <th className="px-4 py-3">Assigned Event</th>
+                  <th className="px-4 py-3">Responsibility</th>
+                  <th className="px-4 py-3">Manager</th>
+                  <th className="px-4 py-3">Status</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {volunteerAssignments.map((va) => (
+                  <tr key={va.id}>
+                    <td className="px-4 py-3">
+                      <p className="font-semibold text-slate-900">{va.volunteerName}</p>
+                      <p className="text-xs text-slate-500">{va.volunteerEmail}</p>
+                    </td>
+                    <td className="px-4 py-3 text-xs text-slate-600">{va.volunteerPhone}</td>
+                    <td className="px-4 py-3">
+                      <p className="text-xs font-semibold text-slate-900">{va.eventTitle}</p>
+                      <p className="text-[11px] text-slate-500">
+                        {va.eventCategory} · {va.eventVenue}
+                      </p>
+                    </td>
+                    <td className="px-4 py-3 text-xs font-medium text-emerald-700">
+                      {va.responsibility}
+                    </td>
+                    <td className="px-4 py-3 text-xs text-slate-600">{va.managerName}</td>
+                    <td className="px-4 py-3">
+                      <StatusBadge status={va.eventStatus} />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
         </div>
       )}
 

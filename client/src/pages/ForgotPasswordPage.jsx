@@ -1,32 +1,63 @@
-import React, { useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import React, { useEffect, useState } from 'react';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { KeyRound, Mail, Lock, CheckCircle2 } from 'lucide-react';
 import api from '../api/client';
 
 export default function ForgotPasswordPage() {
   const [searchParams] = useSearchParams();
-  const initialToken = searchParams.get('token') || '';
+  const location = useLocation();
+  const navigate = useNavigate();
+
+  const urlToken = searchParams.get('token') || '';
+  const isResetRoute = location.pathname === '/reset-password';
 
   const [email, setEmail] = useState('');
-  const [token, setToken] = useState(initialToken);
+  const [token, setToken] = useState(urlToken);
   const [password, setPassword] = useState('');
-  const [mode, setMode] = useState(initialToken ? 'reset' : 'request');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [mode, setMode] = useState(urlToken || isResetRoute ? 'reset' : 'request');
   const [message, setMessage] = useState('');
-  const [devResetToken, setDevResetToken] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  const [countdown, setCountdown] = useState(3);
+
+  useEffect(() => {
+    if (urlToken) {
+      setToken(urlToken);
+      setMode('reset');
+      setError('');
+    } else if (isResetRoute) {
+      setToken('');
+      setMode('reset');
+    } else {
+      setToken('');
+      setMode('request');
+    }
+  }, [urlToken, isResetRoute]);
+
+  useEffect(() => {
+    if (mode !== 'done') return;
+    const timer = setInterval(() => {
+      setCountdown((prev) => {
+        if (prev <= 1) {
+          clearInterval(timer);
+          navigate('/login', { replace: true });
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [mode, navigate]);
 
   const handleRequest = async (e) => {
     e.preventDefault();
     setError('');
+    setMessage('');
     setLoading(true);
     try {
-      const res = await api.post('/auth/forgot-password', { email });
+      const res = await api.post('/auth/forgot-password', { email: email.trim() });
       setMessage(res.data.message);
-      if (res.data.devResetToken) {
-        setDevResetToken(res.data.devResetToken);
-        setToken(res.data.devResetToken);
-      }
     } catch (err) {
       setError(err.response?.data?.message || 'Request failed');
     } finally {
@@ -37,6 +68,22 @@ export default function ForgotPasswordPage() {
   const handleReset = async (e) => {
     e.preventDefault();
     setError('');
+
+    if (!token) {
+      setError('Invalid or missing password reset link. Please request a new one.');
+      return;
+    }
+
+    if (password.length < 6) {
+      setError('Password must be at least 6 characters long.');
+      return;
+    }
+
+    if (password !== confirmPassword) {
+      setError('Passwords do not match.');
+      return;
+    }
+
     setLoading(true);
     try {
       const res = await api.post('/auth/reset-password', { token, password });
@@ -57,12 +104,18 @@ export default function ForgotPasswordPage() {
             <KeyRound className="w-6 h-6" />
           </div>
           <h1 className="text-2xl font-extrabold text-slate-900">
-            {mode === 'reset' ? 'Set New Password' : 'Forgot Password'}
+            {mode === 'done'
+              ? 'Password Updated'
+              : mode === 'reset'
+                ? 'Set New Password'
+                : 'Forgot Password'}
           </h1>
           <p className="text-sm text-slate-500">
-            {mode === 'reset'
-              ? 'Enter your reset token and new password'
-              : 'We will send a password reset link to your email'}
+            {mode === 'done'
+              ? 'Your password has been reset successfully'
+              : mode === 'reset'
+                ? 'Enter and confirm your new password below'
+                : 'We will send a password reset link to your email'}
           </p>
         </div>
 
@@ -76,9 +129,10 @@ export default function ForgotPasswordPage() {
           <div className="p-5 rounded-2xl bg-emerald-50 border border-emerald-200 text-center space-y-3">
             <CheckCircle2 className="w-10 h-10 text-emerald-600 mx-auto" />
             <p className="text-sm font-medium text-emerald-900">{message}</p>
+            <p className="text-xs text-emerald-700">Redirecting to login in {countdown}s...</p>
             <Link
               to="/login"
-              className="inline-block w-full py-2.5 rounded-xl bg-slate-900 text-white text-sm font-semibold"
+              className="inline-block w-full py-2.5 rounded-xl bg-slate-900 text-white text-sm font-semibold hover:bg-slate-800 transition"
             >
               Sign In
             </Link>
@@ -86,17 +140,8 @@ export default function ForgotPasswordPage() {
         ) : mode === 'request' ? (
           <form onSubmit={handleRequest} className="space-y-4">
             {message && (
-              <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-sm space-y-2">
+              <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-sm">
                 <p>{message}</p>
-                {devResetToken && (
-                  <button
-                    type="button"
-                    onClick={() => setMode('reset')}
-                    className="text-xs font-bold underline text-emerald-900"
-                  >
-                    Proceed to Reset Password →
-                  </button>
-                )}
               </div>
             )}
             <div className="relative">
@@ -113,20 +158,25 @@ export default function ForgotPasswordPage() {
             <button
               type="submit"
               disabled={loading}
-              className="w-full py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-sm font-semibold transition"
+              className="w-full py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-sm font-semibold transition disabled:opacity-60"
             >
               {loading ? 'Sending...' : 'Send Reset Link'}
             </button>
           </form>
+        ) : !token ? (
+          <div className="p-4 rounded-2xl bg-rose-50 border border-rose-200 text-center space-y-3">
+            <p className="text-sm text-rose-700">
+              Invalid or missing password reset link. Please request a new reset email.
+            </p>
+            <Link
+              to="/forgot-password"
+              className="inline-block w-full py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-sm font-semibold transition"
+            >
+              Request Password Reset
+            </Link>
+          </div>
         ) : (
           <form onSubmit={handleReset} className="space-y-4">
-            <input
-              required
-              placeholder="Reset Token"
-              value={token}
-              onChange={(e) => setToken(e.target.value)}
-              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm"
-            />
             <div className="relative">
               <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-3" />
               <input
@@ -136,13 +186,25 @@ export default function ForgotPasswordPage() {
                 placeholder="New Password (min 6 chars)"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-200 text-sm"
+                className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500"
+              />
+            </div>
+            <div className="relative">
+              <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-3" />
+              <input
+                type="password"
+                required
+                minLength={6}
+                placeholder="Confirm New Password"
+                value={confirmPassword}
+                onChange={(e) => setConfirmPassword(e.target.value)}
+                className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500"
               />
             </div>
             <button
               type="submit"
               disabled={loading}
-              className="w-full py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-semibold transition"
+              className="w-full py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-semibold transition disabled:opacity-60"
             >
               {loading ? 'Updating...' : 'Reset Password'}
             </button>

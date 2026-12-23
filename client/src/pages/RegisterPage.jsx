@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Flame, User, Mail, Lock, Phone, Building2, CheckCircle2 } from 'lucide-react';
+import { Flame, User, Mail, Lock, Phone, Building2, MailCheck } from 'lucide-react';
 import api from '../api/client';
 
 export default function RegisterPage() {
@@ -14,18 +14,52 @@ export default function RegisterPage() {
   const [error, setError] = useState('');
   const [result, setResult] = useState(null);
   const [loading, setLoading] = useState(false);
+  const [resending, setResending] = useState(false);
+  const [resendMessage, setResendMessage] = useState('');
+  const [resendError, setResendError] = useState('');
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
+    setResendMessage('');
+    setResendError('');
+
+    const trimmedEmail = form.email.trim();
+    if (!form.name.trim() || !trimmedEmail || !form.password) {
+      setError('Name, email, and password are required.');
+      return;
+    }
+
     setLoading(true);
     try {
-      const res = await api.post('/auth/register', form);
+      const res = await api.post('/auth/register', {
+        ...form,
+        name: form.name.trim(),
+        email: trimmedEmail,
+        phone: form.phone.trim(),
+        organization: form.organization.trim(),
+      });
       setResult(res.data);
     } catch (err) {
       setError(err.response?.data?.message || 'Registration failed');
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleResend = async () => {
+    const targetEmail = result?.email || form.email.trim();
+    if (!targetEmail) return;
+    setResending(true);
+    setResendMessage('');
+    setResendError('');
+    try {
+      const res = await api.post('/auth/resend-verification', { email: targetEmail });
+      setResendMessage(res.data.message);
+    } catch (err) {
+      setResendError(err.response?.data?.message || 'Failed to resend verification email.');
+    } finally {
+      setResending(false);
     }
   };
 
@@ -42,17 +76,35 @@ export default function RegisterPage() {
 
         {result ? (
           <div className="p-5 rounded-2xl bg-emerald-50 border border-emerald-200 space-y-3 text-center">
-            <CheckCircle2 className="w-10 h-10 text-emerald-600 mx-auto" />
-            <h3 className="font-bold text-emerald-900">Account Created!</h3>
-            <p className="text-sm text-emerald-800">{result.message}</p>
-            {result.devVerificationToken && (
-              <Link
-                to={`/verify-email?token=${result.devVerificationToken}`}
-                className="inline-block w-full py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold transition"
-              >
-                Verify Email Now
-              </Link>
+            <MailCheck className="w-10 h-10 text-emerald-600 mx-auto" />
+            <h3 className="font-bold text-emerald-900">Verify Your Email</h3>
+            <p className="text-sm text-emerald-800">
+              {result.message ||
+                'Verification email sent. Please check your inbox and verify your email address.'}
+            </p>
+            {(result.email || form.email) && (
+              <p className="text-xs font-medium text-emerald-700">
+                Sent to <span className="font-bold">{result.email || form.email}</span>
+              </p>
             )}
+            {resendMessage && (
+              <div className="p-2.5 rounded-xl bg-white/80 border border-emerald-200 text-xs text-emerald-800">
+                {resendMessage}
+              </div>
+            )}
+            {resendError && (
+              <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-700">
+                {resendError}
+              </div>
+            )}
+            <button
+              type="button"
+              onClick={handleResend}
+              disabled={resending}
+              className="w-full py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold transition disabled:opacity-60"
+            >
+              {resending ? 'Sending...' : 'Resend Verification Email'}
+            </button>
             <Link to="/login" className="block text-xs font-semibold text-emerald-700 underline">
               Go to Login
             </Link>

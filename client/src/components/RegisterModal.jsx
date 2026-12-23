@@ -126,9 +126,14 @@ export default function RegisterModal({ isOpen, onClose, event, onRegistered }) 
 
               <div className="space-y-2.5">
                 <div className="flex items-center justify-between">
-                  <span className="text-xs font-semibold text-slate-600">
-                    Team Members (You are Team Leader · {1 + teamMembers.length}/{event.maxTeamSize})
-                  </span>
+                  <div>
+                    <span className="text-xs font-semibold text-slate-600 block">
+                      Team Members (You are Team Leader · {1 + teamMembers.length}/{event.maxTeamSize})
+                    </span>
+                    <span className="text-[11px] text-slate-400">
+                      Enter the registered UDAAN email of each team member.
+                    </span>
+                  </div>
                   {1 + teamMembers.length < event.maxTeamSize && (
                     <button
                       type="button"
@@ -159,8 +164,7 @@ export default function RegisterModal({ isOpen, onClose, event, onRegistered }) 
                     </div>
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                       <input
-                        required
-                        placeholder="Full Name"
+                        placeholder="Full Name (optional)"
                         value={m.name}
                         onChange={(e) => updateMember(idx, 'name', e.target.value)}
                         className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-xs"
@@ -168,7 +172,7 @@ export default function RegisterModal({ isOpen, onClose, event, onRegistered }) 
                       <input
                         required
                         type="email"
-                        placeholder="Email"
+                        placeholder="Registered UDAAN Email"
                         value={m.email}
                         onChange={(e) => updateMember(idx, 'email', e.target.value)}
                         className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-xs"

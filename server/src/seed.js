@@ -21,6 +21,7 @@ export async function seedDatabaseIfEmpty() {
     role: 'admin',
     phone: '+91 98765 43210',
     organization: 'UDAAN Core Committee',
+    emailVerified: true,
     isVerified: true,
   });
 
@@ -31,6 +32,7 @@ export async function seedDatabaseIfEmpty() {
     role: 'event_manager',
     phone: '+91 98765 43211',
     organization: 'Tech & Innovation Wing',
+    emailVerified: true,
     isVerified: true,
   });
 
@@ -41,6 +43,7 @@ export async function seedDatabaseIfEmpty() {
     role: 'event_manager',
     phone: '+91 98765 43212',
     organization: 'Cultural & Arts Council',
+    emailVerified: true,
     isVerified: true,
   });
 
@@ -51,6 +54,7 @@ export async function seedDatabaseIfEmpty() {
     role: 'volunteer',
     phone: '+91 98765 43213',
     organization: 'UDAAN Hospitality',
+    emailVerified: true,
     isVerified: true,
   });
 
@@ -61,6 +65,7 @@ export async function seedDatabaseIfEmpty() {
     role: 'volunteer',
     phone: '+91 98765 43214',
     organization: 'UDAAN Logistics',
+    emailVerified: true,
     isVerified: true,
   });
 
@@ -71,6 +76,7 @@ export async function seedDatabaseIfEmpty() {
     role: 'participant',
     phone: '+91 98765 43215',
     organization: 'IIT Delhi',
+    emailVerified: true,
     isVerified: true,
   });
 
@@ -81,6 +87,7 @@ export async function seedDatabaseIfEmpty() {
     role: 'participant',
     phone: '+91 98765 43216',
     organization: 'BITS Pilani',
+    emailVerified: true,
     isVerified: true,
   });
 

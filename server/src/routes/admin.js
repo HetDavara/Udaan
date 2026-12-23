@@ -68,7 +68,7 @@ router.get('/users', protect, authorize('admin'), async (req, res) => {
 // PUT /api/admin/users/:id/role
 router.put('/users/:id/role', protect, authorize('admin'), async (req, res) => {
   try {
-    const { role, isVerified } = req.body;
+    const { role, isVerified, emailVerified } = req.body;
     const user = await User.findById(req.params.id).select('-password');
     if (!user) return res.status(404).json({ message: 'User not found' });
 
@@ -78,8 +78,15 @@ router.put('/users/:id/role', protect, authorize('admin'), async (req, res) => {
       }
       user.role = role;
     }
-    if (typeof isVerified === 'boolean') {
-      user.isVerified = isVerified;
+    const nextVerified =
+      typeof emailVerified === 'boolean'
+        ? emailVerified
+        : typeof isVerified === 'boolean'
+          ? isVerified
+          : undefined;
+    if (typeof nextVerified === 'boolean') {
+      user.emailVerified = nextVerified;
+      user.isVerified = nextVerified;
     }
     await user.save();
 

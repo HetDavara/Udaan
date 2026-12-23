@@ -16,6 +16,13 @@ export const protect = async (req, res, next) => {
       return res.status(401).json({ message: 'User no longer exists' });
     }
 
+    if (!user.emailVerified) {
+      return res.status(403).json({
+        message: 'Please verify your email address before logging in.',
+        needsVerification: true,
+      });
+    }
+
     req.user = user;
     next();
   } catch (err) {

@@ -2,6 +2,10 @@ import mongoose from 'mongoose';
 
 const teamMemberSchema = new mongoose.Schema(
   {
+    user: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'User',
+    },
     name: { type: String, required: true, trim: true },
     email: { type: String, required: true, trim: true, lowercase: true },
     phone: { type: String, default: '', trim: true },
@@ -67,5 +71,6 @@ const registrationSchema = new mongoose.Schema(
 );
 
 registrationSchema.index({ event: 1, user: 1 }, { unique: true });
+registrationSchema.index({ event: 1, 'teamMembers.user': 1 });
 
 export default mongoose.model('Registration', registrationSchema);

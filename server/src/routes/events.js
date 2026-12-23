@@ -43,7 +43,11 @@ router.get('/', optionalAuth, async (req, res) => {
         filter.manager = req.user._id;
       }
     } else if (scope === 'volunteered' && req.user) {
-      filter['volunteers.user'] = req.user._id;
+      if (req.user.role === 'admin') {
+        filter['volunteers.0'] = { $exists: true };
+      } else {
+        filter['volunteers.user'] = req.user._id;
+      }
     }
 
     const events = await Event.find(filter)

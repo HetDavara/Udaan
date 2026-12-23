@@ -100,9 +100,13 @@ export default function VolunteerDashboardPage() {
                     <p className="flex items-center gap-1.5">
                       <Calendar className="w-3.5 h-3.5" /> {new Date(ev.date).toLocaleDateString()}
                     </p>
-                    {myAssignment && (
+                    {myAssignment ? (
                       <p className="mt-2 inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-500/20 text-emerald-400 font-semibold">
                         <ClipboardCheck className="w-3.5 h-3.5" /> {myAssignment.responsibility}
+                      </p>
+                    ) : (
+                      <p className="mt-2 inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-500/20 text-emerald-400 font-semibold">
+                        <ClipboardCheck className="w-3.5 h-3.5" /> {(ev.volunteers || []).length} Volunteers Assigned
                       </p>
                     )}
                   </div>

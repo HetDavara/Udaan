@@ -30,7 +30,7 @@ test('UDAAN API End-to-End Test Suite', async (t) => {
     assert.equal(res.data.service, 'UDAAN API');
   });
 
-  await t.test('2. Register, verify email, and login new participant', async () => {
+  await t.test('2. Register does not leak token & blocks unverified login', async () => {
     const email = `testuser_${Date.now()}@udaan.org`;
     const reg = await req('/auth/register', {
       method: 'POST',
@@ -43,7 +43,19 @@ test('UDAAN API End-to-End Test Suite', async (t) => {
       },
     });
     assert.equal(reg.status, 201);
-    assert.ok(reg.data.devVerificationToken);
+    assert.equal(reg.data.devVerificationToken, undefined);
+    assert.equal(reg.data.devVerificationUrl, undefined);
+
+    // Duplicate registration should fail
+    const dupReg = await req('/auth/register', {
+      method: 'POST',
+      body: {
+        name: 'Test Participant',
+        email,
+        password: 'Password123!',
+      },
+    });
+    assert.equal(dupReg.status, 409);
 
     // Login before verification should return 403
     const preLogin = await req('/auth/login', {
@@ -52,22 +64,25 @@ test('UDAAN API End-to-End Test Suite', async (t) => {
     });
     assert.equal(preLogin.status, 403);
     assert.equal(preLogin.data.needsVerification, true);
+    assert.equal(preLogin.data.message, 'Please verify your email address before logging in.');
 
-    // Verify email
-    const verify = await req('/auth/verify-email', {
+    // Invalid verification token should return 400
+    const badVerify = await req('/auth/verify-email', {
       method: 'POST',
-      body: { token: reg.data.devVerificationToken },
+      body: { token: 'a'.repeat(64) },
     });
-    assert.equal(verify.status, 200);
+    assert.equal(badVerify.status, 400);
+    assert.equal(badVerify.data.code, 'TOKEN_INVALID');
 
-    // Login after verification should succeed
+    // Use existing verified demo participant for remaining API tests
     const login = await req('/auth/login', {
       method: 'POST',
-      body: { email, password: 'Password123!' },
+      body: { email: 'participant@udaan.org', password: 'Password123!' },
     });
     assert.equal(login.status, 200);
     assert.ok(login.data.token);
     assert.equal(login.data.user.role, 'participant');
+    assert.equal(login.data.user.emailVerified, true);
     participantToken = login.data.token;
   });
 
@@ -135,6 +150,18 @@ test('UDAAN API End-to-End Test Suite', async (t) => {
   });
 
   await t.test('6. Participant registers for event & receives QR pass', async () => {
+    const badTeam = await req('/registrations', {
+      method: 'POST',
+      token: participantToken,
+      body: {
+        eventId: createdEventId,
+        registrationType: 'team',
+        teamName: 'Invalid Bots',
+        teamMembers: [{ name: 'Unregistered', email: 'unregistered@udaan.org' }],
+      },
+    });
+    assert.equal(badTeam.status, 400);
+
     const reg = await req('/registrations', {
       method: 'POST',
       token: participantToken,
@@ -142,7 +169,7 @@ test('UDAAN API End-to-End Test Suite', async (t) => {
         eventId: createdEventId,
         registrationType: 'team',
         teamName: 'Test Bots',
-        teamMembers: [{ name: 'Teammate 1', email: 'mate1@udaan.org', phone: '9876543210' }],
+        teamMembers: [{ name: 'Vikram Singh', email: 'vikram@udaan.org', phone: '9876543210' }],
       },
     });
     assert.equal(reg.status, 201);
