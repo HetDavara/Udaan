@@ -247,11 +247,17 @@ router.post('/register', async (req, res) => {
         message: emailErr?.message,
       });
       const status = emailErr?.status || 502;
+      const isTimeout =
+        emailErr?.code === 'ETIMEDOUT' ||
+        emailErr?.code === 'ESOCKET' ||
+        emailErr?.code === 'ECONNREFUSED';
       const clientMessage =
         emailErr?.code === 'EMAIL_NOT_CONFIGURED'
-          ? 'Email delivery is not configured on the server. Please configure EMAIL_USER and EMAIL_PASS in server/.env.'
-          : 'Could not send verification email. Please check your email address and try again later.';
-      return res.status(status).json({
+          ? 'Email delivery is not configured on the server. Please configure BREVO_API_KEY, RESEND_API_KEY, or EMAIL_USER/EMAIL_PASS.'
+          : isTimeout
+            ? 'Email server connection timed out. If hosting on Render free tier, use BREVO_API_KEY or RESEND_API_KEY (HTTPS) instead of SMTP.'
+            : 'Could not send verification email. Please check your email address and try again later.';
+      return res.status(isTimeout ? 503 : status).json({
         message: clientMessage,
         emailSent: false,
       });
@@ -337,11 +343,17 @@ router.post('/resend-verification', async (req, res) => {
         message: emailErr?.message,
       });
       const status = emailErr?.status || 502;
+      const isTimeout =
+        emailErr?.code === 'ETIMEDOUT' ||
+        emailErr?.code === 'ESOCKET' ||
+        emailErr?.code === 'ECONNREFUSED';
       const clientMessage =
         emailErr?.code === 'EMAIL_NOT_CONFIGURED'
-          ? 'Email delivery is not configured on the server. Please configure EMAIL_USER and EMAIL_PASS in server/.env.'
-          : 'Could not send verification email. Please try again later.';
-      return res.status(status).json({
+          ? 'Email delivery is not configured on the server. Please configure BREVO_API_KEY, RESEND_API_KEY, or EMAIL_USER/EMAIL_PASS.'
+          : isTimeout
+            ? 'Email server connection timed out. If hosting on Render free tier, use BREVO_API_KEY or RESEND_API_KEY (HTTPS) instead of SMTP.'
+            : 'Could not send verification email. Please try again later.';
+      return res.status(isTimeout ? 503 : status).json({
         message: clientMessage,
         emailSent: false,
       });

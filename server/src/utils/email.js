@@ -8,7 +8,9 @@ function getEmailCredentials() {
   const pass = (process.env.SMTP_PASS || process.env.EMAIL_PASS || '').trim();
   const host = (process.env.SMTP_HOST || '').trim();
   const service = (process.env.SMTP_SERVICE || '').trim();
-  return { user, pass, host, service };
+  const brevoApiKey = (process.env.BREVO_API_KEY || '').trim();
+  const resendApiKey = (process.env.RESEND_API_KEY || '').trim();
+  return { user, pass, host, service, brevoApiKey, resendApiKey };
 }
 
 function getSmtpConfigKey() {
@@ -24,9 +26,9 @@ function getSmtpConfigKey() {
 }
 
 export function isSmtpConfigured() {
-  const { user, pass, host, service } = getEmailCredentials();
+  const { user, pass, host, service, brevoApiKey, resendApiKey } = getEmailCredentials();
+  if (brevoApiKey || resendApiKey) return true;
   if (!user || !pass) return false;
-  // Explicit SMTP host/service, or EMAIL_USER+EMAIL_PASS (defaults to Gmail SMTP)
   return Boolean(host || service || process.env.EMAIL_USER);
 }
 
@@ -37,10 +39,88 @@ function isUsingGmailService() {
   return Boolean(!host && !service && process.env.EMAIL_USER);
 }
 
+function resolveFromAddress() {
+  const { user } = getEmailCredentials();
+  const configuredFrom = (process.env.EMAIL_FROM || '').trim();
+  if (isUsingGmailService() && (!configuredFrom || configuredFrom === 'noreply@udaan.org')) {
+    return `UDAAN Events <${user}>`;
+  }
+  if (configuredFrom) return configuredFrom;
+  if (user) return `UDAAN Events <${user}>`;
+  return 'UDAAN Events <noreply@udaan.org>';
+}
+
+function parseFromHeader(fromStr) {
+  const match = fromStr.match(/^\s*(.+?)\s*<([^>]+)>\s*$/);
+  if (match) {
+    return { name: match[1].replace(/^"|"$/g, ''), email: match[2].trim() };
+  }
+  return { name: 'UDAAN Events', email: fromStr.trim() };
+}
+
+async function sendViaBrevo({ apiKey, from, to, subject, html, text }) {
+  const sender = parseFromHeader(from);
+  const res = await fetch('https://api.brevo.com/v3/smtp/email', {
+    method: 'POST',
+    headers: {
+      'api-key': apiKey,
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+    },
+    body: JSON.stringify({
+      sender,
+      to: [{ email: to }],
+      subject,
+      htmlContent: html,
+      textContent: text,
+    }),
+    signal: AbortSignal.timeout(12000),
+  });
+
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const err = new Error(data.message || `Brevo API error (${res.status})`);
+    err.status = 502;
+    err.code = 'BREVO_API_ERROR';
+    err.responseCode = res.status;
+    throw err;
+  }
+  return { accepted: [to], messageId: data.messageId };
+}
+
+async function sendViaResend({ apiKey, from, to, subject, html, text }) {
+  const res = await fetch('https://api.resend.com/emails', {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${apiKey}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      from,
+      to: [to],
+      subject,
+      html,
+      text,
+    }),
+    signal: AbortSignal.timeout(12000),
+  });
+
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const err = new Error(data.message || `Resend API error (${res.status})`);
+    err.status = 502;
+    err.code = 'RESEND_API_ERROR';
+    err.responseCode = res.status;
+    throw err;
+  }
+  return { accepted: [to], messageId: data.id };
+}
+
 function getTransporter() {
-  if (!isSmtpConfigured()) {
+  const { user, pass, host, service } = getEmailCredentials();
+  if (!user || !pass || (!host && !service && !process.env.EMAIL_USER)) {
     const err = new Error(
-      'Email service is not configured. Please set EMAIL_USER and EMAIL_PASS (Gmail App Password) or SMTP settings in server/.env.'
+      'Email service is not configured. Set BREVO_API_KEY, RESEND_API_KEY, or SMTP/Gmail credentials.'
     );
     err.status = 503;
     err.code = 'EMAIL_NOT_CONFIGURED';
@@ -53,10 +133,13 @@ function getTransporter() {
   }
 
   cachedConfigKey = configKey;
-  const { user, pass, host, service } = getEmailCredentials();
 
   const options = {
     auth: { user, pass },
+    family: 4, // Force IPv4 so cloud hosts (e.g. Render) do not hang on IPv6 DNS
+    connectionTimeout: 10000,
+    greetingTimeout: 10000,
+    socketTimeout: 15000,
   };
 
   if (service) {
@@ -71,8 +154,11 @@ function getTransporter() {
     options.port = port;
     options.secure = secure;
   } else {
-    // Default to Gmail SMTP when EMAIL_USER & EMAIL_PASS are provided without SMTP_HOST
-    options.service = 'gmail';
+    // Explicit Gmail STARTTLS on port 587 (more widely permitted than 465 on cloud PaaS)
+    options.host = 'smtp.gmail.com';
+    options.port = 587;
+    options.secure = false;
+    options.requireTLS = true;
   }
 
   if (process.env.SMTP_ALLOW_SELF_SIGNED === 'true') {
@@ -81,15 +167,6 @@ function getTransporter() {
 
   transporter = nodemailer.createTransport(options);
   return transporter;
-}
-
-function resolveFromAddress() {
-  const { user } = getEmailCredentials();
-  const configuredFrom = (process.env.EMAIL_FROM || '').trim();
-  if (isUsingGmailService() && (!configuredFrom || configuredFrom === 'noreply@udaan.org')) {
-    return `UDAAN Events <${user}>`;
-  }
-  return configuredFrom || `UDAAN Events <${user}>`;
 }
 
 function escapeHtml(value) {
@@ -102,8 +179,27 @@ function escapeHtml(value) {
 }
 
 export async function sendEmail({ to, subject, html, text }) {
-  const mail = getTransporter();
+  if (!isSmtpConfigured()) {
+    const err = new Error(
+      'Email service is not configured. Set BREVO_API_KEY, RESEND_API_KEY, or EMAIL_USER/EMAIL_PASS.'
+    );
+    err.status = 503;
+    err.code = 'EMAIL_NOT_CONFIGURED';
+    throw err;
+  }
+
   const from = resolveFromAddress();
+  const { brevoApiKey, resendApiKey } = getEmailCredentials();
+
+  // Prefer HTTPS email APIs when configured (immune to Render outbound SMTP port blocking)
+  if (brevoApiKey) {
+    return sendViaBrevo({ apiKey: brevoApiKey, from, to, subject, html, text });
+  }
+  if (resendApiKey) {
+    return sendViaResend({ apiKey: resendApiKey, from, to, subject, html, text });
+  }
+
+  const mail = getTransporter();
   const info = await mail.sendMail({ from, to, subject, html, text });
 
   const accepted = Array.isArray(info?.accepted) ? info.accepted : [];
